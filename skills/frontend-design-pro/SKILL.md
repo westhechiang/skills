@@ -50,6 +50,70 @@ Before coding, commit to a **BOLD** aesthetic direction:
 
 ---
 
+## Precise Centering (Small Fixed-Size Containers)
+
+Centering a single character / icon in a small badge, pill, or circle (~16–40px) is a chronic time sink. The defaults look "close enough" and drift 1–2px — visible on retina, invisible to a 1× eyeball. Don't iterate by feel. Use this recipe and verify with `getBoundingClientRect()`.
+
+**Recipe — absolute + flex, NOT `grid place-items`:**
+
+```css
+.badge {
+  position: relative;
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  /* border, background, font-size, etc. */
+}
+
+/* Text child — fills the badge, flex-centers the line box. */
+.badge > .num {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  /* Re-declare font props that ancestors may stomp on (see "Don't" below). */
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Icon sibling stacked in the same slot — classic auto-margin centering. */
+.badge > svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 13px;
+  height: 13px;
+}
+```
+
+**Don't:**
+
+- `transform: translateY(-Npx)` to "fix" baseline drift. Brittle — a font swap or scale transform on the parent re-introduces the offset. The previous code in `lnd-training-app` shipped `translateY(-0.5px)` for exactly this reason and it stopped working.
+- Bare `display: grid; place-items: center` for text. The grid centers the line box, but the glyph sits on the baseline, so the visible character lands 1–2px below visual center.
+- Trust inherited font props. Ancestor selectors like `.rail-metric span`, `.metric-label`, `.tag span` WILL try to shrink your digit to 10px or add `letter-spacing: 0.16em` that pushes it off-center. Always re-declare `font-size`, `letter-spacing: 0`, `text-transform: none` on the inner text element.
+- Eyeball it. Subpixel drift is invisible at 1× and obvious at 3×.
+
+**Verify before declaring done:**
+
+```js
+const m = badge.getBoundingClientRect();
+const c = badge.querySelector('.num').getBoundingClientRect();
+({
+  dx: +((c.left + c.width/2) - (m.left + m.width/2)).toFixed(3),
+  dy: +((c.top  + c.height/2) - (m.top  + m.height/2)).toFixed(3),
+})
+// expect dx ≈ 0, dy ≈ 0
+```
+
+Run in `agent-browser eval` or DevTools. If both deltas are 0, you're done — regardless of how the rendered pixels look at 1×.
+
+**Tabular vs proportional numerals:** `font-variant-numeric: tabular-nums` gives every digit the same advance width, which keeps the text box centered identically across 0–9, but the "1" glyph's visual mass sits to the left of its advance. If `1` looks off-center but `dx=0`, that's the glyph design, not a layout bug — accept it or drop tabular-nums.
+
+---
+
 ## Enhanced Guidelines
 
 For detailed guidance on anti-convergence, visual iteration, and test-driven patterns, see [references/extensions.md](references/extensions.md).
